@@ -108,7 +108,11 @@ export const useSeatReservation = ({
   );
 
   const countdownRef = useRef<NodeJS.Timeout | null>(null);
-  const releasedOnExpiryRef = useRef(false);
+  const pendingReleaseRef = useRef<{
+    reservationUuid: string;
+    companyId: string;
+    tenantSlug?: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!user?.id || !companyId) {
@@ -141,6 +145,15 @@ export const useSeatReservation = ({
       const onConnect = () => {
         setConnected(true);
         seatsSocket.emit("join-showtime", joinPayload);
+        if (pendingReleaseRef.current) {
+          const pending = pendingReleaseRef.current;
+          seatsSocket.emit("release-seats", {
+            reservation_uuid: pending.reservationUuid,
+            company_id: pending.companyId,
+            tenant_slug: pending.tenantSlug,
+          });
+          pendingReleaseRef.current = null;
+        }
       };
 
       const onDisconnect = () => {
@@ -186,13 +199,23 @@ export const useSeatReservation = ({
       );
 
       if (secondsRemaining <= 0) {
-        if (socket && reservation.reservationUuid && !releasedOnExpiryRef.current) {
-          releasedOnExpiryRef.current = true;
+        if (socket && reservation.reservationUuid && !pendingReleaseRef.current) {
+          pendingReleaseRef.current = {
+            reservationUuid: reservation.reservationUuid,
+            companyId,
+            tenantSlug,
+          };
           socket.emit("release-seats", {
             reservation_uuid: reservation.reservationUuid,
             company_id: companyId,
             tenant_slug: tenantSlug,
           });
+        } else if (reservation.reservationUuid && !pendingReleaseRef.current) {
+          pendingReleaseRef.current = {
+            reservationUuid: reservation.reservationUuid,
+            companyId,
+            tenantSlug,
+          };
         }
 
         setReservation({
@@ -252,7 +275,7 @@ export const useSeatReservation = ({
         error: null,
       };
 
-      releasedOnExpiryRef.current = false;
+      pendingReleaseRef.current = null;
       setReservation(reservationData);
 
       const savedReservationKey = `seat-reservation-${showtimeId}`;
@@ -320,7 +343,7 @@ export const useSeatReservation = ({
         error: null,
       };
 
-      releasedOnExpiryRef.current = false;
+      pendingReleaseRef.current = null;
       setReservation(reservationData);
 
       const savedReservationKey = `seat-reservation-${showtimeId}`;
@@ -379,7 +402,7 @@ export const useSeatReservation = ({
         return;
       }
 
-      releasedOnExpiryRef.current = false;
+      pendingReleaseRef.current = null;
       setReservation((prev) => ({
         ...prev,
         isReserving: true,
@@ -399,6 +422,8 @@ export const useSeatReservation = ({
 
   const releaseSeats = useCallback(() => {
     if (!socket || !connected || !reservation.reservationUuid) return;
+
+    pendingReleaseRef.current = null;
 
     socket.emit("release-seats", {
       reservation_uuid: reservation.reservationUuid,

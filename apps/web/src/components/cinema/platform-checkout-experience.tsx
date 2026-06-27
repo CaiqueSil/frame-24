@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { customerApi } from "@/lib/api-client";
 import {
@@ -13,7 +13,9 @@ import { useAuth } from "@/contexts/auth-context";
 import { useCompany } from "@/hooks/use-company";
 import { useSeatReservation } from "@/hooks/use-seat-reservation";
 import { withTenantPath } from "@/lib/tenant-routing";
+import { HoldCountdown } from "@/components/cinema/hold-countdown";
 import { useShowtimeDetails } from "@/hooks/use-showtime-details";
+import { useShowtimeSeatMap } from "@/hooks/use-showtime-seat-map";
 import { useBookingStore } from "@/stores/use-booking-store";
 import { formatCurrency, formatDateTimeInTimeZone } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -78,14 +80,17 @@ export const PlatformCheckoutExperience = ({
   const company = companyData as CompanySummary | undefined;
   const { data: showtime } = useShowtimeDetails(showtimeId);
   const showtimeData = showtime as ShowtimeSummary | undefined;
+  const { seats: liveSeats, showtimeDetails: liveShowtimeDetails } = useShowtimeSeatMap(showtimeId);
   const {
-  selectedSessionId,
-  selectedSeatIds,
-  ticketQuantities,
-  productQuantities,
-  promotionCode,
-  clearBooking,
-} = useBookingStore();
+    selectedSessionId,
+    selectedSeatIds,
+    ticketQuantities,
+    productQuantities,
+    promotionCode,
+    holdExpiresAt,
+    startHold,
+    clearBooking,
+  } = useBookingStore();
   const [ticketTypes, setTicketTypes] = useState<TicketTypeOption[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
@@ -93,8 +98,9 @@ export const PlatformCheckoutExperience = ({
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
   const attemptedReservationRef = useRef(false);
+  const reservationRetryTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  const { connected, reservation, reserveSeats } = useSeatReservation({
+  const { connected, reservation, reserveSeats, confirmReservation } = useSeatReservation({
     showtimeId,
     companyId: company?.id || "",
     tenantSlug,
@@ -118,9 +124,9 @@ export const PlatformCheckoutExperience = ({
 
   useEffect(() => {
     if (!selectedSeatIds.length || (selectedSessionId && selectedSessionId !== showtimeId)) {
-      router.replace(`/cidade`);
+      router.replace(`/${tenantSlug}/cidade`);
     }
-  }, [router, selectedSeatIds.length, selectedSessionId, showtimeId]);
+  }, [router, selectedSeatIds.length, selectedSessionId, showtimeId, tenantSlug]);
 
   useEffect(() => {
     let cancelled = false;
@@ -160,30 +166,52 @@ export const PlatformCheckoutExperience = ({
     };
   }, [authLoading, isAuthenticated, showtimeData, tenantSlug]);
 
-  useEffect(() => {
+  const attemptReservation = useCallback(() => {
     if (
       !isAuthenticated ||
       !connected ||
       !company?.id ||
       !selectedSeatIds.length ||
       reservation.reservationUuid ||
-      reservation.isReserving ||
-      attemptedReservationRef.current
+      reservation.isReserving
     ) {
       return;
     }
 
     attemptedReservationRef.current = true;
     reserveSeats(selectedSeatIds);
-  }, [
-    company?.id,
-    connected,
-    isAuthenticated,
-    reservation.isReserving,
-    reservation.reservationUuid,
-    reserveSeats,
-    selectedSeatIds,
-  ]);
+  }, [company?.id, connected, isAuthenticated, reservation.isReserving, reservation.reservationUuid, reserveSeats, selectedSeatIds]);
+
+  useEffect(() => {
+    attemptReservation();
+  }, [attemptReservation]);
+
+  useEffect(() => {
+    if (reservation.error && attemptedReservationRef.current) {
+      if (reservationRetryTimeoutRef.current) {
+        clearTimeout(reservationRetryTimeoutRef.current);
+      }
+      reservationRetryTimeoutRef.current = setTimeout(() => {
+        attemptedReservationRef.current = false;
+        attemptReservation();
+      }, 5000);
+    }
+
+    return () => {
+      if (reservationRetryTimeoutRef.current) {
+        clearTimeout(reservationRetryTimeoutRef.current);
+      }
+    };
+  }, [reservation.error, attemptReservation]);
+
+  useEffect(() => {
+    if (reservation.expiresAt && reservation.reservationUuid) {
+      const msUntilExpiry = reservation.expiresAt.getTime() - Date.now();
+      if (msUntilExpiry > 0 && (!holdExpiresAt || holdExpiresAt > reservation.expiresAt.getTime())) {
+        startHold(Math.ceil(msUntilExpiry / 60_000));
+      }
+    }
+  }, [reservation.expiresAt, reservation.reservationUuid, holdExpiresAt, startHold]);
 
   const seatAssignments = useMemo(() => {
     const orderedTypes = Object.entries(ticketQuantities).flatMap(([code, quantity]) => {
@@ -200,18 +228,25 @@ export const PlatformCheckoutExperience = ({
   const selectedSeatLabels = useMemo(() => {
     const ids = reservation.reservedSeatIds.length ? reservation.reservedSeatIds : selectedSeatIds;
     return ids.map((seatId) => {
+      const liveSeat = liveSeats.find((s) => s.id === seatId);
+      if (liveSeat) return liveSeat.label;
       const seat = showtimeData?.seats.find((item) => item.id === seatId);
       return seat?.seat_code || seatId;
     });
-  }, [reservation.reservedSeatIds, selectedSeatIds, showtimeData?.seats]);
+  }, [reservation.reservedSeatIds, selectedSeatIds, liveSeats, showtimeData?.seats]);
 
   const total = useMemo(() => {
-    if (!showtimeData) return 0;
+    const details = liveShowtimeDetails ?? showtimeData;
+    if (!details) return 0;
+
+    const basePrice = Number(details.base_ticket_price ?? 0);
 
     const ticketsTotal = seatAssignments.reduce((sum, assignment) => {
       const type = ticketTypes.find((item) => item.id === assignment.ticket_type);
-      const seat = showtimeData.seats.find((item) => item.id === assignment.seat_id);
-      const base = Number(showtimeData.base_ticket_price) + Number(seat?.additional_value || 0);
+      const liveSeat = liveSeats.find((s) => s.id === assignment.seat_id);
+      const apiSeat = details.seats.find((item) => item.id === assignment.seat_id);
+      const additionalValue = Number(liveSeat?.premium ? (apiSeat?.additional_value || 0) : 0);
+      const base = basePrice + additionalValue;
       return sum + base * Number(type?.priceModifier ?? 1);
     }, 0);
 
@@ -221,10 +256,22 @@ export const PlatformCheckoutExperience = ({
     }, 0);
 
     return ticketsTotal + productsTotal;
-  }, [productQuantities, products, seatAssignments, showtimeData, ticketTypes]);
+  }, [productQuantities, products, seatAssignments, liveSeats, liveShowtimeDetails, showtimeData, ticketTypes]);
 
   const handleCheckout = async () => {
-    if (!selectedPaymentMethod || !reservation.reservationUuid) {
+    if (!selectedPaymentMethod) {
+      alert("Selecione um método de pagamento.");
+      return;
+    }
+
+    if (!reservation.reservationUuid) {
+      if (reservation.error) {
+        alert(`Reserva falhou: ${reservation.error}. Tentando novamente...`);
+        attemptedReservationRef.current = false;
+        attemptReservation();
+      } else {
+        alert("Aguardando reserva dos assentos. Tente novamente em alguns segundos.");
+      }
       return;
     }
 
@@ -267,12 +314,15 @@ export const PlatformCheckoutExperience = ({
 
       const payment = paymentResponse.data as unknown as PaymentAttemptResponse;
       if (payment.status === "paid") {
+        if (payment.sale_id) {
+          confirmReservation(payment.sale_id);
+        }
         clearBooking();
-        router.push(`/pedido/${payment.public_reference || payment.sale_id}`);
+        router.push(`/${tenantSlug}/pedido/${payment.public_reference || payment.sale_id}`);
         return;
       }
 
-      router.push(`/pagamento/${checkoutId}`);
+      router.push(`/${tenantSlug}/pagamento/${checkoutId}`);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Erro ao finalizar a compra.";
       alert(message);
@@ -308,6 +358,7 @@ export const PlatformCheckoutExperience = ({
             <div className="space-y-2">
               <p className="text-xs uppercase tracking-[0.2em] text-accent-red-300">Checkout</p>
               <h1 className="font-display text-4xl">{showtimeData.movie?.title}</h1>
+              <HoldCountdown expiresAt={holdExpiresAt} />
               <p className="text-sm text-foreground-muted">
                 {showtimeData.cinema?.name} • Sala {showtimeData.room?.name}
               </p>
@@ -338,10 +389,23 @@ export const PlatformCheckoutExperience = ({
             ))}
           </div>
           {reservation.error ? (
-            <p className="text-sm text-danger">{reservation.error}</p>
+            <div className="mb-2 rounded-[var(--radius-md)] border border-danger/35 bg-danger/8 p-3 text-sm text-danger flex items-center gap-2">
+              <Icon name="error" size="sm" />
+              <span>Erro na reserva: {reservation.error}</span>
+              <Button variant="ghost" size="sm" className="ml-auto" onClick={() => { attemptedReservationRef.current = false; attemptReservation(); }}>
+                Tentar novamente
+              </Button>
+            </div>
           ) : null}
-          {!reservation.reservationUuid ? (
-            <p className="text-sm text-foreground-muted">Reservando assentos no backend...</p>
+          {!reservation.reservationUuid && !reservation.error ? (
+            reservation.expiresAt ? (
+              <p className="text-sm text-foreground-muted">Reservando assentos no backend...</p>
+            ) : (
+              <div className="mb-2 rounded-[var(--radius-md)] border border-danger/35 bg-danger/8 p-3 text-sm text-danger flex items-center gap-2">
+                <Icon name="timer" size="sm" />
+                <span>Reserva expirada. Volte à seleção de assentos e tente novamente.</span>
+              </div>
+            )
           ) : null}
         </Card>
       </section>

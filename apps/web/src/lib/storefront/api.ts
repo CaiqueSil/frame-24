@@ -50,8 +50,8 @@ const timeFromIso = (value: unknown, timeZone = DEFAULT_APP_TIMEZONE) => {
 const mapSeatStatus = (seat: ApiRecord): SeatNode["status"] => {
   const status = asString(seat.status).toLowerCase();
   if (status.includes("vend") || status.includes("sold")) return "sold";
+  if (status.includes("bloq") || status.includes("disabled")) return "sold";
   if (status.includes("reserv") || Boolean(seat.reserved)) return "held";
-  if (status.includes("bloq")) return "sold";
   return "available";
 };
 

@@ -10,7 +10,7 @@ import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { useBookingStore } from "@/stores/use-booking-store";
 import { useShowtimeSeatMap } from "@/hooks/use-showtime-seat-map";
-import type { SessionGroup, TicketType, SeatNode } from "@/types/storefront";
+import type { SessionGroup, TicketType } from "@/types/storefront";
 
 interface ShowtimeSessionClientProps {
   session: SessionGroup;
@@ -83,7 +83,7 @@ export const ShowtimeSessionClient = ({
             </div>
           </div>
           <TicketTypeSelector ticketTypes={ticketTypes} />
-          <SeatSelectionMobileStatus citySlug={city.slug} session={liveSession} tenantSlug={tenantSlug} />
+          <SeatSelectionMobileStatus session={liveSession} tenantSlug={tenantSlug} />
           <Card>
             <LiveSeatMap showtimeId={session.id} />
           </Card>
@@ -96,6 +96,7 @@ export const ShowtimeSessionClient = ({
           movieTitle={movie.title}
           moviePosterUrl={movie.posterUrl}
           session={liveSession}
+          liveSeats={seats}
           tenantSlug={tenantSlug}
         />
       </div>

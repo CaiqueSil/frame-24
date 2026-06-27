@@ -40,6 +40,10 @@ export const CheckoutForm = ({
     holdExpiresAt,
     clearBooking,
   } = useBookingStore();
+  const seatLabels = useMemo(() => {
+    const seatMap = new Map(session.seats.map((s) => [s.id, s.label]));
+    return selectedSeatIds.map((id) => seatMap.get(id) ?? id);
+  }, [selectedSeatIds, session.seats]);
   const [state, formAction, pending] = useActionState(action, {});
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("pix");
   const [cardNumber, setCardNumber] = useState("");
@@ -280,7 +284,7 @@ export const CheckoutForm = ({
         </div>
         <div className="space-y-2 text-sm text-foreground-muted">
           <p>{session.date} • {session.time} • {session.room}</p>
-          <p>{selectedSeatIds.length} ingresso(s) • Assentos {selectedSeatIds.join(", ")}</p>
+          <p>{selectedSeatIds.length} ingresso(s) • Assentos {seatLabels.join(", ")}</p>
           <p>Formato {session.format}</p>
         </div>
         <div className="space-y-2 border-t border-border pt-4">

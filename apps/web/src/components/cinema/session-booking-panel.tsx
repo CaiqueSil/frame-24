@@ -5,7 +5,7 @@
 import { useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { SessionGroup } from "@/types/storefront";
+import type { SeatNode, SessionGroup } from "@/types/storefront";
 import { useBookingStore } from "@/stores/use-booking-store";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -16,6 +16,7 @@ import { copy } from "@/lib/copy/catalog";
 
 export const SessionBookingPanel = ({
   session,
+  liveSeats,
   citySlug,
   movieTitle,
   movieSlug,
@@ -25,6 +26,7 @@ export const SessionBookingPanel = ({
   tenantSlug,
 }: {
   session: SessionGroup;
+  liveSeats: SeatNode[];
   citySlug: string;
   movieTitle: string;
   movieSlug: string;
@@ -40,11 +42,11 @@ export const SessionBookingPanel = ({
     ticketQuantities,
   promotionCode,
   fiscalCpf,
-  setSession,
-  startHold,
-} = useBookingStore();
+    setSession,
+    startHold,
+  } = useBookingStore();
 
-useEffect(() => {
+  useEffect(() => {
   setSession(session.id);
 }, [session.id, setSession]);
 
@@ -55,10 +57,10 @@ const totalTickets = useMemo(
 const selectedSeatLabels = useMemo(
   () =>
     selectedSeatIds.map((seatId) => {
-      const seat = session.seats.find((item) => item.id === seatId);
+      const seat = liveSeats.find((item) => item.id === seatId);
       return seat?.label || seatId;
     }),
-  [selectedSeatIds, session.seats],
+  [selectedSeatIds, liveSeats],
 );
 const validation = useMemo(
   () => {
@@ -159,7 +161,7 @@ const validation = useMemo(
         className="w-full"
         disabled={!validation.isValid}
         onClick={() => {
-          startHold(8);
+          startHold(5);
           router.push(`${prefix}/compra/${session.id}`);
         }}
         size="lg"
