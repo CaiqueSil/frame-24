@@ -6,8 +6,6 @@ import { publicApi } from "@/lib/api-client";
 import { getSeatsSocket } from "@/lib/socket-client";
 import type { SeatKind, SeatNode, SeatStatus } from "@/types/storefront";
 
-const HOLD_DURATION_MS = 5 * 60 * 1000;
-
 interface RawSeat {
   id: string;
   seat_code: string;
@@ -38,8 +36,9 @@ interface ShowtimeDetails {
 const mapApiStatus = (seat: RawSeat): SeatStatus => {
   const s = (seat.status || "").toLowerCase();
   if (s.includes("vend") || s.includes("sold")) return "sold";
-  if (s.includes("bloq")) return "sold";
+  if (s.includes("bloq") || s.includes("blocked")) return "sold";
   if (seat.reserved || s.includes("reserv")) return "held";
+  if (s.includes("disponiv") || s.includes("available")) return "available";
   return "available";
 };
 
@@ -71,11 +70,6 @@ const toSeatNode = (seat: RawSeat): SeatNode => ({
   pricingZone: (seat.pricing_zone as SeatNode["pricingZone"]) ?? (Number(seat.additional_value || 0) > 0 ? "premium" : "standard"),
   premium: Number(seat.additional_value || 0) > 0,
 });
-
-interface SeatUpdate {
-  seatIds: string[];
-  type: "reserved" | "released" | "confirmed";
-}
 
 export const useShowtimeSeatMap = (showtimeId: string) => {
   const queryClient = useQueryClient();
@@ -169,6 +163,10 @@ export const useShowtimeSeatMap = (showtimeId: string) => {
       }
 
       return () => {
+        if (sock.connected) {
+          sock.emit("leave-showtime", { showtime_id: showtimeId });
+        }
+        joinedRef.current = false;
         sock.off("seats-reserved", onSeatsReserved);
         sock.off("seats-released", onSeatsReleased);
         sock.off("seats-confirmed", onSeatsConfirmed);

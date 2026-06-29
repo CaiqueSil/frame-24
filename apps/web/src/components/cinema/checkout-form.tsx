@@ -53,6 +53,15 @@ export const CheckoutForm = ({
     }
   }, [router, selectedSeatIds.length, session.citySlug, session.id]);
 
+  const selectedSeatLabels = useMemo(
+    () =>
+      selectedSeatIds.map((seatId) => {
+        const seat = session.seats.find((s) => s.id === seatId);
+        return seat?.label || seatId;
+      }),
+    [selectedSeatIds, session.seats],
+  );
+
   const total = useMemo(() => {
     const seatTotal = selectedSeatIds.length * session.priceFrom;
     const productTotal = concessions.reduce((sum, product) => {
@@ -280,7 +289,7 @@ export const CheckoutForm = ({
         </div>
         <div className="space-y-2 text-sm text-foreground-muted">
           <p>{session.date} • {session.time} • {session.room}</p>
-          <p>{selectedSeatIds.length} ingresso(s) • Assentos {selectedSeatIds.join(", ")}</p>
+          <p>{selectedSeatIds.length} ingresso(s) • Assentos {selectedSeatLabels.join(", ")}</p>
           <p>Formato {session.format}</p>
         </div>
         <div className="space-y-2 border-t border-border pt-4">

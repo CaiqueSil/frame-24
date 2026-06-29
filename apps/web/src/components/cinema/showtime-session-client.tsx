@@ -10,7 +10,7 @@ import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { useBookingStore } from "@/stores/use-booking-store";
 import { useShowtimeSeatMap } from "@/hooks/use-showtime-seat-map";
-import type { SessionGroup, TicketType, SeatNode } from "@/types/storefront";
+import type { SessionGroup, TicketType } from "@/types/storefront";
 
 interface ShowtimeSessionClientProps {
   session: SessionGroup;

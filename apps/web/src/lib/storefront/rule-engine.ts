@@ -1,4 +1,3 @@
-import { cinemas, cities, sessions } from "@/lib/storefront/data";
 import type {
   RoomLayout,
   RuleValidationResult,
@@ -92,97 +91,30 @@ const stateFiscalRules: Record<string, { requiresCpfForYouthHalf: boolean }> = {
 const toQty = (selection: TicketSelectionState, code: TicketTypeCode) =>
   Math.max(0, selection.tickets[code] ?? 0);
 
-export const getTicketTypesForSession = (
-  citySlug: string,
-  cinemaId: string,
-  sessionId: string,
-): TicketType[] => {
-  const city = cities.find((item) => item.slug === citySlug);
-  const session = sessions.find((item) => item.id === sessionId);
-  const cinema = cinemas.find((item) => item.id === cinemaId);
-
-  if (!city || !session || !cinema) {
-    return baseTicketTypes;
-  }
-
-  const isPremiumRoom = ["VIP", "IMAX", "4DX"].some((format) =>
-    session.format.toUpperCase().includes(format),
-  );
-
-  return baseTicketTypes.filter((type) => {
-    if (type.code === "crianca" && isPremiumRoom) {
-      return true;
-    }
-    if (type.code === "promocional_parceiro" && cinema.network === "Independente") {
-      return false;
-    }
-    return true;
-  });
+export const getTicketTypesForSession = (): TicketType[] => {
+  return baseTicketTypes;
 };
 
-export const getRoomLayoutForSession = (sessionId: string): RoomLayout => {
-  const session = sessions.find((item) => item.id === sessionId);
-  if (!session) {
-    return {
-      template: "classic_grid",
-      rows: ["A", "B", "C", "D", "E", "F", "G", "H"],
-      columns: 12,
-      screenPosition: "top",
-      aisles: [4, 8],
-      blocks: [{ id: "main", fromColumn: 1, toColumn: 12 }],
-    };
-  }
-
-  const template = session.format.toUpperCase().includes("VIP")
-    ? "recliner"
-    : session.format.toUpperCase().includes("4DX")
-      ? "hybrid"
-      : "classic_grid";
-
-  const seatIdsByKind = (kind: SeatNode["seatKind"]) =>
-    session.seats.filter((seat) => seat.seatKind === kind).map((seat) => seat.id);
-
+export const getRoomLayoutForSession = (): RoomLayout => {
   return {
-    template,
+    template: "classic_grid",
     rows: ["A", "B", "C", "D", "E", "F", "G", "H"],
     columns: 12,
     screenPosition: "top",
     aisles: [4, 8],
-    blocks: [
-      { id: "left", fromColumn: 1, toColumn: 4 },
-      { id: "center", fromColumn: 5, toColumn: 8 },
-      { id: "right", fromColumn: 9, toColumn: 12 },
-    ],
-    accessibilityZones: [
-      { kind: "wheelchair", seats: seatIdsByKind("wheelchair") },
-      { kind: "companion", seats: seatIdsByKind("companion") },
-      { kind: "reduced_mobility", seats: seatIdsByKind("reduced_mobility") },
-      { kind: "guide_dog", seats: seatIdsByKind("guide_dog") },
-    ],
+    blocks: [{ id: "main", fromColumn: 1, toColumn: 12 }],
   };
 };
 
 export const validateSeatAndTicketSelection = (
-  citySlug: string,
-  cinemaId: string,
-  sessionId: string,
   selection: TicketSelectionState,
   selectedSeatIds: string[],
+  seats: SeatNode[],
+  cityState?: string,
 ): RuleValidationResult => {
-  const city = cities.find((item) => item.slug === citySlug);
-  const session = sessions.find((item) => item.id === sessionId && item.cinemaId === cinemaId);
   const errors: string[] = [];
   const warnings: string[] = [];
   const recommendedActions: string[] = [];
-
-  if (!city || !session) {
-    return {
-      isValid: false,
-      errors: ["Sessão inválida para validação de regras."],
-      warnings,
-      recommendedActions: ["Recarregue a página e selecione a sessão novamente."],
-    };
-  }
 
   const totalTickets = Object.values(selection.tickets).reduce((sum, qty) => sum + (qty ?? 0), 0);
   if (totalTickets <= 0) {
@@ -195,7 +127,7 @@ export const validateSeatAndTicketSelection = (
     recommendedActions.push("Ajuste assentos ou quantidades antes de continuar.");
   }
 
-  const seatMap = new Map(session.seats.map((seat) => [seat.id, seat] as const));
+  const seatMap = new Map(seats.map((seat) => [seat.id, seat] as const));
   const selectedSeats = selectedSeatIds
     .map((seatId) => seatMap.get(seatId))
     .filter((seat): seat is SeatNode => Boolean(seat));
@@ -228,12 +160,14 @@ export const validateSeatAndTicketSelection = (
     recommendedActions.push("Informe o código promocional no bloco de ingressos.");
   }
 
-  const fiscalRule = stateFiscalRules[city.state];
-  if (fiscalRule?.requiresCpfForYouthHalf && youthHalfQty > 0) {
-    const cpfDigits = (selection.fiscalCpf ?? "").replace(/\D/g, "");
-    if (cpfDigits.length !== 11) {
-      errors.push("CPF é obrigatório para meia jovem baixa renda nesta localidade.");
-      recommendedActions.push("Informe CPF válido para seguir com esta categoria.");
+  if (cityState) {
+    const fiscalRule = stateFiscalRules[cityState];
+    if (fiscalRule?.requiresCpfForYouthHalf && youthHalfQty > 0) {
+      const cpfDigits = (selection.fiscalCpf ?? "").replace(/\D/g, "");
+      if (cpfDigits.length !== 11) {
+        errors.push("CPF é obrigatório para meia jovem baixa renda nesta localidade.");
+        recommendedActions.push("Informe CPF válido para seguir com esta categoria.");
+      }
     }
   }
 

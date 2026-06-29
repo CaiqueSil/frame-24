@@ -54,22 +54,24 @@ export const useBookingStore = create<BookingStoreState>()(
   setTicketQuantity: (ticketCode, quantity) =>
     set((state) => {
       const clamped = Math.max(0, quantity);
-      const { [ticketCode]: _, ...rest } = state.ticketQuantities;
       if (clamped === 0) {
-        return { ticketQuantities: rest };
+        const updated = { ...state.ticketQuantities };
+        delete updated[ticketCode];
+        return { ticketQuantities: updated };
       }
-      return { ticketQuantities: { ...rest, [ticketCode]: clamped } };
+      return { ticketQuantities: { ...state.ticketQuantities, [ticketCode]: clamped } };
     }),
     setPromotionCode: (value) => set({ promotionCode: value }),
     setFiscalCpf: (value) => set({ fiscalCpf: value }),
   setProductQuantity: (productId, quantity) =>
     set((state) => {
       const clamped = Math.max(0, quantity);
-      const { [productId]: _, ...rest } = state.productQuantities;
       if (clamped === 0) {
-        return { productQuantities: rest };
+        const updated = { ...state.productQuantities };
+        delete updated[productId];
+        return { productQuantities: updated };
       }
-      return { productQuantities: { ...rest, [productId]: clamped } };
+      return { productQuantities: { ...state.productQuantities, [productId]: clamped } };
     }),
       startHold: (minutes) =>
         set({

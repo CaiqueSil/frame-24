@@ -33,6 +33,7 @@ export interface ServerToClientEvents {
 
 export interface ClientToServerEvents {
   "join-showtime": (data: { showtime_id: string; user_id?: string; tenant_slug?: string }) => void;
+  "leave-showtime": (data: { showtime_id: string }) => void;
   "reserve-seats": (data: {
     showtime_id: string;
     seat_ids: string[];

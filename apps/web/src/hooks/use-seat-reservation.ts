@@ -117,6 +117,8 @@ export const useSeatReservation = ({
 
     let cancelled = false;
 
+    let socketCleanup: (() => void) | undefined;
+
     const connectSocket = async () => {
       const seatsSocket = await getSeatsSocket();
       if (cancelled) {
@@ -150,20 +152,20 @@ export const useSeatReservation = ({
       seatsSocket.on("connect", onConnect);
       seatsSocket.on("disconnect", onDisconnect);
 
-      return () => {
+      socketCleanup = () => {
+        if (seatsSocket.connected) {
+          seatsSocket.emit("leave-showtime", { showtime_id: showtimeId });
+        }
         seatsSocket.off("connect", onConnect);
         seatsSocket.off("disconnect", onDisconnect);
       };
     };
 
-    let cleanup: (() => void) | undefined;
-    void connectSocket().then((fn) => {
-      cleanup = fn;
-    });
+    void connectSocket();
 
     return () => {
       cancelled = true;
-      cleanup?.();
+      socketCleanup?.();
     };
   }, [companyId, showtimeId, tenantSlug, user?.id]);
 

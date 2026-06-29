@@ -13,6 +13,7 @@ import { useAuth } from "@/contexts/auth-context";
 import { useCompany } from "@/hooks/use-company";
 import { useSeatReservation } from "@/hooks/use-seat-reservation";
 import { withTenantPath } from "@/lib/tenant-routing";
+import { HoldCountdown } from "@/components/cinema/hold-countdown";
 import { useShowtimeDetails } from "@/hooks/use-showtime-details";
 import { useBookingStore } from "@/stores/use-booking-store";
 import { formatCurrency, formatDateTimeInTimeZone } from "@/lib/utils";
@@ -79,13 +80,14 @@ export const PlatformCheckoutExperience = ({
   const { data: showtime } = useShowtimeDetails(showtimeId);
   const showtimeData = showtime as ShowtimeSummary | undefined;
   const {
-  selectedSessionId,
-  selectedSeatIds,
-  ticketQuantities,
-  productQuantities,
-  promotionCode,
-  clearBooking,
-} = useBookingStore();
+    selectedSessionId,
+    selectedSeatIds,
+    ticketQuantities,
+    productQuantities,
+    promotionCode,
+    clearBooking,
+    holdExpiresAt,
+  } = useBookingStore();
   const [ticketTypes, setTicketTypes] = useState<TicketTypeOption[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
@@ -94,7 +96,7 @@ export const PlatformCheckoutExperience = ({
   const [processing, setProcessing] = useState(false);
   const attemptedReservationRef = useRef(false);
 
-  const { connected, reservation, reserveSeats } = useSeatReservation({
+  const { connected, reservation, reserveSeats, confirmReservation, releaseSeats } = useSeatReservation({
     showtimeId,
     companyId: company?.id || "",
     tenantSlug,
@@ -223,6 +225,16 @@ export const PlatformCheckoutExperience = ({
     return ticketsTotal + productsTotal;
   }, [productQuantities, products, seatAssignments, showtimeData, ticketTypes]);
 
+  const handleCancel = () => {
+    if (reservation.reservationUuid) {
+      releaseSeats();
+    }
+    clearBooking();
+    const savedReservationKey = `seat-reservation-${showtimeId}`;
+    localStorage.removeItem(savedReservationKey);
+    router.push(`/${tenantSlug}`);
+  };
+
   const handleCheckout = async () => {
     if (!selectedPaymentMethod || !reservation.reservationUuid) {
       return;
@@ -267,7 +279,12 @@ export const PlatformCheckoutExperience = ({
 
       const payment = paymentResponse.data as unknown as PaymentAttemptResponse;
       if (payment.status === "paid") {
+        if (payment.sale_id && reservation.reservationUuid) {
+          confirmReservation(payment.sale_id);
+        }
         clearBooking();
+        const savedReservationKey = `seat-reservation-${showtimeId}`;
+        localStorage.removeItem(savedReservationKey);
         router.push(`/pedido/${payment.public_reference || payment.sale_id}`);
         return;
       }
@@ -349,6 +366,7 @@ export const PlatformCheckoutExperience = ({
       <aside className="space-y-4">
         <Card className="space-y-3">
           <h2 className="text-xl font-semibold">Resumo</h2>
+          <HoldCountdown expiresAt={holdExpiresAt} />
           <div className="space-y-2">
             <p className="text-sm text-foreground-muted">Assentos</p>
             <div className="flex flex-wrap gap-2">
@@ -375,6 +393,16 @@ export const PlatformCheckoutExperience = ({
           >
             <Icon name="ticket" size="sm" />
             {processing ? "Processando..." : "Pagar agora"}
+          </Button>
+          <Button
+            className="w-full"
+            onClick={handleCancel}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            <Icon name="x" size="sm" />
+            Cancelar e voltar
           </Button>
         </Card>
       </aside>

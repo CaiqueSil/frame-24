@@ -1,9 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { use, useEffect, useMemo, useState } from "react";
+import { use, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { customerApi } from "@/lib/api-client";
+import { getSeatsSocket } from "@/lib/socket-client";
+import { useBookingStore } from "@/stores/use-booking-store";
+import { HoldCountdown } from "@/components/cinema/hold-countdown";
 import { formatCurrency, formatDateTimeInTimeZone } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -105,11 +108,39 @@ export default function TenantPaymentStatusPage({
     };
   }, [checkoutId, tenant_slug]);
 
+  const confirmedRef = useRef(false);
+
   useEffect(() => {
-    if (paidStatuses.has(status) && reference) {
+    if (!paidStatuses.has(status)) return;
+
+    const saleId = payment?.sale_id ?? paymentStatus?.sale_id ?? checkout?.sale_id;
+    const reservationUuid = checkout?.reservation_uuid;
+
+    if (saleId && reservationUuid && !confirmedRef.current) {
+      confirmedRef.current = true;
+
+      getSeatsSocket().then((sock) => {
+        if (sock.connected) {
+          sock.emit("confirm-reservation", {
+            reservation_uuid: reservationUuid,
+            sale_id: saleId,
+            tenant_slug: tenant_slug,
+          });
+        }
+      });
+
       localStorage.removeItem(`seat-reservation-${checkout?.showtime_id}`);
-      router.replace(`/${tenant_slug}/pedido/${reference}`);
     }
+  }, [checkout?.reservation_uuid, checkout?.showtime_id, checkout?.sale_id, payment?.sale_id, paymentStatus?.sale_id, status, tenant_slug]);
+
+  useEffect(() => {
+    if (!paidStatuses.has(status) || !reference) return;
+
+    const timeout = setTimeout(() => {
+      router.replace(`/${tenant_slug}/pedido/${reference}`);
+    }, 1500);
+
+    return () => clearTimeout(timeout);
   }, [checkout?.showtime_id, reference, router, status, tenant_slug]);
 
   useEffect(() => {
@@ -128,6 +159,8 @@ export default function TenantPaymentStatusPage({
 
     return () => window.clearInterval(interval);
   }, [checkoutId, status, tenant_slug]);
+
+  const { holdExpiresAt } = useBookingStore();
 
   if (loading) {
     return (
@@ -163,6 +196,9 @@ export default function TenantPaymentStatusPage({
         <p className="max-w-2xl text-sm text-foreground-muted">
           Seu pedido só será confirmado quando a API marcar a tentativa de pagamento como aprovada.
         </p>
+        {!paidStatuses.has(status) && !failedStatuses.has(status) && (
+          <HoldCountdown expiresAt={holdExpiresAt} />
+        )}
       </header>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
