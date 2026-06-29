@@ -5,8 +5,9 @@ import "./globals.css";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Frame 24",
-  description: "Gestao inteligente para cinemas",
+  title: "Frame24 | Gestao Inteligente para Cinemas",
+  description:
+    "A plataforma completa para gerenciar seu cinema — bilheteria, programacao, estoque e financeiro em um so lugar.",
 };
 
 export default async function RootLayout({

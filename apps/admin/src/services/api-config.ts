@@ -13,7 +13,7 @@ export const apiClient = axios.create({
   headers: baseHeaders,
 });
 
-function getAdminTenantSlug(): string | undefined {
+export function getAdminTenantSlug(): string | undefined {
   if (typeof window === 'undefined') return undefined;
   const host = window.location.hostname;
   const parts = host.split('.');

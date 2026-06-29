@@ -16,14 +16,7 @@ const SidebarContext = createContext<{
   setActiveSubmenuItem: (item: string | null) => void;
   isCollapsed: boolean;
   toggleCollapsed: () => void;
-}>({
-  activeItem: null,
-  setActiveItem: () => {},
-  activeSubmenuItem: null,
-  setActiveSubmenuItem: () => {},
-  isCollapsed: false,
-  toggleCollapsed: () => {},
-});
+} | null>(null);
 
 // Hook para usar o contexto
 export const useSidebar = () => {
@@ -256,10 +249,6 @@ export function SidebarItem({
       setActiveItem(nextActive);
     } else {
       setActiveItem(label);
-
-      if (!isCollapsed) {
-        toggleCollapsed();
-      }
     }
   };
 

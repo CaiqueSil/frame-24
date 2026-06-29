@@ -206,7 +206,7 @@ services:
       - frame24-network
 
   redis:
-    image: redis:8-alpine
+    image: redis:7-alpine
     container_name: frame24-redis
     restart: unless-stopped
     command:
@@ -236,7 +236,7 @@ services:
       - frame24-network
 
   rabbitmq:
-    image: rabbitmq:4-management-alpine
+    image: rabbitmq:3.13-management-alpine
     container_name: frame24-rabbitmq
     restart: unless-stopped
     environment:

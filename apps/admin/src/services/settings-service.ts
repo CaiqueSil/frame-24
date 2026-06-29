@@ -1,4 +1,4 @@
-import { apiClient } from './api-config';
+import { apiClient, getAdminTenantSlug } from './api-config';
 
 export interface CompanyInfo {
   id: string;
@@ -14,7 +14,8 @@ export interface CompanyInfo {
 
 export const SettingsService = {
   async getCompanyInfo() {
-    const response = await apiClient.get('/v1/users');
+    const slug = getAdminTenantSlug();
+    const response = await apiClient.get(`/v1/public/companies/${slug}`);
     return response.data;
   },
 

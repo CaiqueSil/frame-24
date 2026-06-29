@@ -110,7 +110,7 @@ export default function RegisterForm() {
         } else {
           setFormData((prev) => ({
             ...prev,
-            company_street_address: response.data.logouro || "",
+            company_street_address: response.data.logradouro || "",
             company_neighborhood: response.data.bairro || "",
             company_city: response.data.localidade || "",
             company_state: response.data.uf || "",

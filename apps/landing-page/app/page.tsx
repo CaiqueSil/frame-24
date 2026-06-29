@@ -1,9 +1,7 @@
-import Head from "next/head";
 import HeroSection from "@/components/HeroSection";
 import FeaturesSection from "@/components/FeatureSection";
 import PricingSection from "@/components/PricingSection";
 import Footer from "@/components/Footer";
-import React from "react";
 import Link from "next/link";
 
 const ADMIN_URL = process.env.NEXT_PUBLIC_ADMIN_URL ?? "http://localhost:3004";
@@ -61,14 +59,6 @@ const LandingPageLayout = ({ children }: { children: React.ReactNode }) => (
 const Home = () => {
   return (
     <LandingPageLayout>
-      <Head>
-      <title>Frame24 | Gestao Inteligente para Cinemas</title>
-      <meta
-        name="description"
-        content="A plataforma completa para gerenciar seu cinema — bilheteria, programacao, estoque e financeiro em um so lugar."
-      />
-      </Head>
-
       <HeroSection />
       <FeaturesSection />
       <PricingSection />
