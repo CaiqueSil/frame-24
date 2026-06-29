@@ -510,6 +510,10 @@ importers:
       pg:
         specifier: ^8.20.0
         version: 8.20.0
+    devDependencies:
+      '@types/pg':
+        specifier: ^8.20.0
+        version: 8.20.0
       prisma:
         specifier: ^7.6.0
         version: 7.6.0(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(typescript@6.0.2)
@@ -552,6 +556,9 @@ importers:
 
   packages/tailwind-config:
     devDependencies:
+      '@tailwindcss/postcss':
+        specifier: ^4.2.2
+        version: 4.2.2
       postcss:
         specifier: ^8.5.8
         version: 8.5.8

@@ -95,6 +95,7 @@ export const PlatformCheckoutExperience = ({
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
   const attemptedReservationRef = useRef(false);
+  const isRetryingRef = useRef(false);
 
   const { connected, reservation, reserveSeats, confirmReservation, releaseSeats } = useSeatReservation({
     showtimeId,
@@ -186,6 +187,25 @@ export const PlatformCheckoutExperience = ({
     reserveSeats,
     selectedSeatIds,
   ]);
+
+  useEffect(() => {
+    if (
+      reservation.error &&
+      attemptedReservationRef.current &&
+      !isRetryingRef.current
+    ) {
+      isRetryingRef.current = true;
+      const timeoutId = setTimeout(() => {
+        attemptedReservationRef.current = false;
+        isRetryingRef.current = false;
+        reserveSeats(selectedSeatIds);
+      }, 5000);
+      return () => {
+        clearTimeout(timeoutId);
+        isRetryingRef.current = false;
+      };
+    }
+  }, [reservation.error, reserveSeats, selectedSeatIds]);
 
   const seatAssignments = useMemo(() => {
     const orderedTypes = Object.entries(ticketQuantities).flatMap(([code, quantity]) => {
