@@ -44,5 +44,3 @@ yarn-error.log*
 
 # Security scanner caches
 security/.cache/
-.env.remote
-.env.remote.example
