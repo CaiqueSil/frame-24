@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, use, useEffect } from "react";
+import { useState, use, useEffect, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/contexts/auth-context";
@@ -13,6 +13,110 @@ interface CompanySummary {
   id?: unknown;
 }
 
+function isValidCPF(cpf: string): boolean {
+  const numbers = cpf.replace(/\D/g, "");
+  if (numbers.length !== 11) return false;
+  if (/^(\d)\1{10}$/.test(numbers)) return false;
+
+  const digitAt = (i: number): number => parseInt(numbers[i] ?? "0", 10) || 0;
+
+  let sum = 0;
+  for (let i = 0; i < 9; i++) {
+    sum += digitAt(i) * (10 - i);
+  }
+  let remainder = (sum * 10) % 11;
+  if (remainder === 10) remainder = 0;
+  if (remainder !== digitAt(9)) return false;
+
+  sum = 0;
+  for (let i = 0; i < 10; i++) {
+    sum += digitAt(i) * (11 - i);
+  }
+  remainder = (sum * 10) % 11;
+  if (remainder === 10) remainder = 0;
+  if (remainder !== digitAt(10)) return false;
+
+  return true;
+}
+
+function validateFullName(value: string): string | undefined {
+  const trimmed = value.trim();
+  if (trimmed.length < 5) return "Nome deve ter pelo menos 5 caracteres";
+  if (trimmed.split(/\s+/).length < 2) return "Informe nome e sobrenome";
+  return undefined;
+}
+
+function validateCPFField(value: string): string | undefined {
+  const numbers = value.replace(/\D/g, "");
+  if (numbers.length !== 11) return "CPF deve ter 11 dígitos";
+  if (!isValidCPF(value)) return "CPF inválido";
+  return undefined;
+}
+
+function validatePhone(value: string): string | undefined {
+  const numbers = value.replace(/\D/g, "");
+  if (numbers.length < 10) return "Telefone deve ter pelo menos 10 dígitos";
+  return undefined;
+}
+
+function validateEmail(value: string): string | undefined {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return "Email inválido";
+  return undefined;
+}
+
+function validatePassword(value: string): string | undefined {
+  if (value.length < 8) return "Mínimo de 8 caracteres";
+  if (!/[A-Z]/.test(value)) return "Deve conter letra maiúscula";
+  if (!/[a-z]/.test(value)) return "Deve conter letra minúscula";
+  if (!/[0-9]/.test(value)) return "Deve conter número";
+  if (!/[^A-Za-z0-9]/.test(value)) return "Deve conter caractere especial";
+  return undefined;
+}
+
+function getPasswordStrength(password: string): {
+  score: number;
+  label: string;
+  barClass: string;
+  textClass: string;
+} {
+  let score = 0;
+  if (password.length >= 8) score++;
+  if (/[A-Z]/.test(password)) score++;
+  if (/[a-z]/.test(password)) score++;
+  if (/[0-9]/.test(password)) score++;
+  if (/[^A-Za-z0-9]/.test(password)) score++;
+
+  if (score <= 1)
+    return {
+      score,
+      label: "Fraca",
+      barClass: "bg-red-500",
+      textClass: "text-red-400",
+    };
+  if (score <= 3)
+    return {
+      score,
+      label: "Média",
+      barClass: "bg-yellow-500",
+      textClass: "text-yellow-400",
+    };
+  return {
+    score,
+    label: "Forte",
+    barClass: "bg-emerald-500",
+    textClass: "text-emerald-400",
+  };
+}
+
+interface FormErrors {
+  full_name?: string;
+  cpf?: string;
+  phone?: string;
+  email?: string;
+  password?: string;
+  confirmPassword?: string;
+}
+
 export default function RegisterPage({
   params,
 }: {
@@ -22,17 +126,18 @@ export default function RegisterPage({
   const router = useRouter();
   const searchParams = useSearchParams();
   const { isAuthenticated, hasSession, isLoading: authLoading } = useAuth();
-  const { data: session } = authClient.useSession();
   const { data: company } = useCompany(tenant_slug);
   const isActivationIntent = searchParams.get("intent") === "activate";
   const returnUrl = searchParams.get("returnUrl") || `/${tenant_slug}`;
-  const isActivationFlow = hasSession && !isAuthenticated;
+  // Only use URL intent to decide activation flow, not session presence alone
+  // (admin session cookies on shared domain shouldn't hijack the full register flow)
+  const isActivationFlow = isActivationIntent;
 
   const [formData, setFormData] = useState({
     full_name: "",
     email: "",
-    cpf: "",
     phone: "",
+    cpf: "",
     birthdate: "",
     password: "",
     confirmPassword: "",
@@ -46,15 +151,37 @@ export default function RegisterPage({
   const companyId =
     typeof companyData?.id === "string" ? companyData.id : undefined;
 
-  useEffect(() => {
-    if (!session?.user) return;
+  const errors: FormErrors = useMemo(() => {
+    const errs: FormErrors = {};
+    if (formData.full_name) errs.full_name = validateFullName(formData.full_name);
+    if (formData.cpf) errs.cpf = validateCPFField(formData.cpf);
+    if (formData.phone) errs.phone = validatePhone(formData.phone);
+    if (!isActivationFlow && !isActivationIntent) {
+      if (formData.email) errs.email = validateEmail(formData.email);
+      if (formData.password) errs.password = validatePassword(formData.password);
+      if (formData.confirmPassword)
+        errs.confirmPassword =
+          formData.confirmPassword !== formData.password
+            ? "Senhas não coincidem"
+            : undefined;
+    }
+    return errs;
+  }, [formData, isActivationFlow, isActivationIntent]);
 
-    setFormData((prev) => ({
-      ...prev,
-      full_name: prev.full_name || session.user.name || "",
-      email: prev.email || session.user.email || "",
-    }));
-  }, [session]);
+  const passwordStrength = useMemo(() => {
+    if (!formData.password) return null;
+    return getPasswordStrength(formData.password);
+  }, [formData.password]);
+
+  const hasErrors = Object.values(errors).some(Boolean);
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    e.preventDefault();
+  };
+
+  useEffect(() => {
+    // Pre-filling from session is now handled by the API or omitted if we don't have a client-side session object
+  }, []);
 
   // Redirect if already logged in
   useEffect(() => {
@@ -78,17 +205,6 @@ export default function RegisterPage({
   }
 
   // Mask functions
-  const formatCpf = (value: string) => {
-    const numbers = value.replace(/\D/g, "");
-    if (numbers.length <= 11) {
-      return numbers
-        .replace(/(\d{3})(\d)/, "$1.$2")
-        .replace(/(\d{3})(\d)/, "$1.$2")
-        .replace(/(\d{3})(\d{1,2})$/, "$1-$2");
-    }
-    return value.slice(0, 14); // Max length with mask: 000.000.000-00
-  };
-
   const formatPhone = (value: string) => {
     const numbers = value.replace(/\D/g, "");
     if (numbers.length <= 11) {
@@ -104,9 +220,7 @@ export default function RegisterPage({
     let formattedValue = value;
 
     // Apply masks based on field name
-    if (name === "cpf") {
-      formattedValue = formatCpf(value);
-    } else if (name === "phone") {
+    if (name === "phone") {
       formattedValue = formatPhone(value);
     }
 
@@ -128,6 +242,15 @@ export default function RegisterPage({
       return;
     }
 
+    if (!isActivationFlow && !isActivationIntent) {
+      const pw = formData.password;
+      if (pw.length < 8 || !/[a-z]/.test(pw) || !/[A-Z]/.test(pw) || !/\d/.test(pw)) {
+        setError("Senha deve ter no mínimo 8 caracteres com maiúscula, minúscula e número");
+        setIsLoading(false);
+        return;
+      }
+    }
+
     if (!companyId) {
       setError(
         "Não foi possível identificar a empresa deste link. Recarregue a página e tente novamente.",
@@ -139,10 +262,9 @@ export default function RegisterPage({
     try {
       if (isActivationFlow || isActivationIntent) {
         await axios.post(
-          `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000"}/v1/customer/auth/activate`,
+          `/v1/customer/auth/activate`,
           {
             full_name: formData.full_name,
-            cpf: formData.cpf.replace(/\D/g, ""),
             phone: formData.phone.replace(/\D/g, ""),
             birth_date: formData.birthdate || undefined,
             company_id: companyId,
@@ -153,10 +275,9 @@ export default function RegisterPage({
           { withCredentials: true },
         );
       } else {
-        await axios.post(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000"}/v1/customer/auth/register`, {
+        await axios.post(`/v1/customer/auth/register`, {
           full_name: formData.full_name,
           email: formData.email,
-          cpf: formData.cpf.replace(/\D/g, ""),
           phone: formData.phone.replace(/\D/g, ""),
           birth_date: formData.birthdate || undefined,
           password: formData.password,
@@ -236,10 +357,14 @@ export default function RegisterPage({
                 type="text"
                 value={formData.full_name}
                 onChange={handleChange}
+                onPaste={handlePaste}
                 className="w-full px-4 py-3 bg-zinc-800/50 border border-zinc-700 rounded-lg text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent transition-all"
                 placeholder="Seu nome"
                 required
               />
+              {errors.full_name && (
+                <p className="text-red-400 text-xs mt-1">{errors.full_name}</p>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-4">
@@ -267,11 +392,15 @@ export default function RegisterPage({
                   type="tel"
                   value={formData.phone}
                   onChange={handleChange}
+                  onPaste={handlePaste}
                   className="w-full px-4 py-3 bg-zinc-800/50 border border-zinc-700 rounded-lg text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent transition-all"
                   placeholder="(00) 00000-0000"
                   maxLength={15}
                   required
                 />
+                {errors.phone && (
+                  <p className="text-red-400 text-xs mt-1">{errors.phone}</p>
+                )}
               </div>
             </div>
 
@@ -285,10 +414,14 @@ export default function RegisterPage({
                   type="email"
                   value={formData.email}
                   onChange={handleChange}
+                  onPaste={handlePaste}
                   className="w-full px-4 py-3 bg-zinc-800/50 border border-zinc-700 rounded-lg text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent transition-all"
                   placeholder="seu@email.com"
                   required
                 />
+                {errors.email && (
+                  <p className="text-red-400 text-xs mt-1">{errors.email}</p>
+                )}
               </div>
             )}
 
@@ -304,6 +437,7 @@ export default function RegisterPage({
                       type={showPassword ? "text" : "password"}
                       value={formData.password}
                       onChange={handleChange}
+                      onPaste={handlePaste}
                       className="w-full px-4 py-3 pr-12 bg-zinc-800/50 border border-zinc-700 rounded-lg text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent transition-all"
                       placeholder="••••••••"
                       required
@@ -352,6 +486,22 @@ export default function RegisterPage({
                       )}
                     </button>
                   </div>
+                  {errors.password && (
+                    <p className="text-red-400 text-xs mt-1">{errors.password}</p>
+                  )}
+                  {passwordStrength && (
+                    <div className="mt-2">
+                      <div className="h-1.5 bg-zinc-700 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full ${passwordStrength.barClass} transition-all duration-300`}
+                          style={{ width: `${(passwordStrength.score / 5) * 100}%` }}
+                        />
+                      </div>
+                      <p className={`text-xs mt-1 ${passwordStrength.textClass}`}>
+                        {passwordStrength.label}
+                      </p>
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-zinc-300 mb-1">
@@ -363,6 +513,7 @@ export default function RegisterPage({
                       type={showConfirmPassword ? "text" : "password"}
                       value={formData.confirmPassword}
                       onChange={handleChange}
+                      onPaste={handlePaste}
                       className="w-full px-4 py-3 pr-12 bg-zinc-800/50 border border-zinc-700 rounded-lg text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent transition-all"
                       placeholder="••••••••"
                       required
@@ -411,8 +562,17 @@ export default function RegisterPage({
                     )}
                     </button>
                   </div>
+                  {errors.confirmPassword && (
+                    <p className="text-red-400 text-xs mt-1">{errors.confirmPassword}</p>
+                  )}
                 </div>
               </div>
+            )}
+
+            {!isActivationFlow && !isActivationIntent && (
+              <p className="text-xs text-zinc-500 -mt-1">
+                Mín. 8 caracteres com maiúscula, minúscula e número
+              </p>
             )}
 
             <div>
@@ -424,6 +584,7 @@ export default function RegisterPage({
                 type="date"
                 value={formData.birthdate}
                 onChange={handleChange}
+                onPaste={handlePaste}
                 className="w-full px-4 py-3 bg-zinc-800/50 border border-zinc-700 rounded-lg text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent transition-all"
               />
             </div>
@@ -431,7 +592,7 @@ export default function RegisterPage({
             <div className="pt-2">
               <button
                 type="submit"
-                disabled={isLoading || !companyId}
+                disabled={isLoading || !companyId || hasErrors}
                 className="w-full py-3.5 bg-gradient-to-r from-red-600 to-red-500 hover:from-red-500 hover:to-red-400 text-white font-bold rounded-lg shadow-lg shadow-red-500/20 disabled:opacity-50 disabled:cursor-not-allowed transition-all transform hover:scale-[1.02] active:scale-[0.98]"
               >
                 {isLoading ? (

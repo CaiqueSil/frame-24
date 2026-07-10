@@ -6,7 +6,8 @@ import Link from "next/link";
 import { extractErrorMessage } from "@/lib/error-utils";
 import { authClient } from "@/lib/auth-client";
 import { resolveCustomerProfile } from "@/lib/api-client";
-import { toTenantAuthEmail } from "@/lib/tenant-auth-email";
+import { toTenantAuthEmail } from "@/lib/tenant-routing";
+
 
 export default function LoginPage({
   params,
@@ -29,10 +30,11 @@ export default function LoginPage({
     setError("");
 
     try {
-      const result = await authClient.signIn.email({
-        email: toTenantAuthEmail(tenant_slug, email),
+      const authEmail = toTenantAuthEmail(tenant_slug, email.trim().toLowerCase());
+      const result = await authClient.signInEmail(
+        authEmail,
         password,
-      });
+      );
 
       if (result.error) {
         setError(result.error.message || "Falha ao autenticar. Verifique seus dados.");

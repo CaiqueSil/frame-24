@@ -5,14 +5,15 @@ import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
+import { resolveCustomerProfile } from "@/lib/api-client";
 import { useAuth } from "@/contexts/auth-context";
 import { cn } from "@/lib/utils";
 import {
   getTenantSlugFromHost,
   getTenantSlugFromPathname,
+  toTenantAuthEmail,
   withTenantPath,
 } from "@/lib/tenant-routing";
-import { toTenantAuthEmail } from "@/lib/tenant-auth-email";
 import { Button } from "@/components/ui/button";
 import { ChipToggle } from "@/components/ui/chip-toggle";
 import { DialogShell, DialogShellHeader } from "@/components/ui/dialog-shell";
@@ -26,7 +27,7 @@ type AuthView = "login" | "register";
 export const AuthModal = ({ mobileIconOnly = false }: { mobileIconOnly?: boolean }) => {
   const router = useRouter();
   const pathname = usePathname();
-  const { hasSession, user } = useAuth();
+  const { hasSession, isAuthenticated, user } = useAuth();
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<AuthView>("login");
   const [loading, setLoading] = useState(false);
@@ -50,7 +51,7 @@ export const AuthModal = ({ mobileIconOnly = false }: { mobileIconOnly?: boolean
       ? `${user.accumulated_points} pts`
       : null;
 
-  if (hasSession) {
+  if (isAuthenticated) {
     return (
       <Button
         asChild
@@ -83,20 +84,26 @@ export const AuthModal = ({ mobileIconOnly = false }: { mobileIconOnly?: boolean
     setError("");
 
     try {
-      const result = await authClient.signIn.email({
-        email: tenantSlug
-          ? toTenantAuthEmail(tenantSlug, loginForm.email)
-          : loginForm.email.trim().toLowerCase(),
-        password: loginForm.password,
-      });
+      const email = loginForm.email.trim().toLowerCase();
+      const authEmail = tenantSlug ? toTenantAuthEmail(tenantSlug, email) : email;
+      const result = await authClient.signInEmail(
+        authEmail,
+        loginForm.password,
+      );
 
       if (result.error) {
         setError(result.error.message || copy("authErrorSignIn"));
         return;
       }
 
+      const profile = await resolveCustomerProfile(tenantSlug);
       setOpen(false);
-      router.push(withTenantPath(pathname, "/perfil"));
+
+      if (!profile) {
+        router.push(withTenantPath(pathname, "/auth/register?intent=activate"));
+      } else {
+        router.push(withTenantPath(pathname, "/perfil"));
+      }
     } catch {
       setError(copy("authErrorSignInRetry"));
     } finally {
@@ -201,29 +208,32 @@ export const AuthModal = ({ mobileIconOnly = false }: { mobileIconOnly?: boolean
                   <p className="mb-3 text-xs font-semibold uppercase tracking-[0.12em] text-foreground-muted">
                     {copy("authContinueWith")}
                   </p>
-                  <div className="grid grid-cols-3 gap-2">
-                    {[
-                      { label: copy("authProviderGoogle"), mark: "G" },
-                      { label: copy("authProviderApple"), icon: true },
-                      { label: copy("authProviderFacebook"), mark: "f" },
-                    ].map((provider) => (
-                      <Button
-                        key={provider.label}
-                        type="button"
-                        disabled
-                        aria-label={provider.label}
-                        variant="secondary"
-                        size="lg"
-                        className="h-12"
-                      >
-                        {provider.icon ? (
-                          <Icon name="apple" size="md" />
-                        ) : (
-                          <span className="text-base font-bold">{provider.mark}</span>
-                        )}
-                      </Button>
-                    ))}
-                  </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[
+                        { label: copy("authProviderGoogle"), mark: "G", provider: "google" },
+                        { label: copy("authProviderApple"), icon: true, provider: "apple" },
+                        { label: copy("authProviderFacebook"), mark: "f", provider: "facebook" },
+                      ].map((provider) => (
+                        <Button
+                          key={provider.label}
+                          type="button"
+                          aria-label={provider.label}
+                          variant="secondary"
+                          size="lg"
+                          className="h-12"
+                          onClick={() => {
+                            // Social login implementation would go here
+                            console.log(`Redirecting to ${provider.provider} OAuth...`);
+                          }}
+                        >
+                          {provider.icon ? (
+                            <Icon name="apple" size="md" />
+                          ) : (
+                            <span className="text-base font-bold">{provider.mark}</span>
+                          )}
+                        </Button>
+                      ))}
+                    </div>
                 </div>
 
                 <div className="relative mb-6">
