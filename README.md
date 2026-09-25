@@ -17,6 +17,19 @@ Monorepo full-stack com TypeScript para operação de redes de cinema, com arqui
 
 </div>
 
+## Leitura rápida
+
+**Projeto acadêmico em equipe, desenvolvido para Banco de Dados na UNEB Campus 2.** O repositório reúne uma API NestJS, aplicações Next.js e uma camada de dados PostgreSQL/Prisma em um monorepo TypeScript.
+
+Para conhecer a implementação:
+
+- Comece em `apps/api/src/modules` para os recursos de negócio e em `packages/db` para a modelagem de dados.
+- Consulte `apps/web` e `apps/admin` para os fluxos de interface.
+- Veja `apps/api/src/workers` para o processamento assíncrono de auditoria.
+- Use o Quick Start abaixo para preparar o ambiente e o histórico de commits para identificar as contribuições de cada integrante.
+
+O escopo reúne módulos em diferentes estágios. Integrações externas e recursos planejados devem ser avaliados conforme as limitações documentadas; a presença de um módulo não comprova operação em produção.
+
 ---
 
 ## Sumário
@@ -141,7 +154,7 @@ pnpm --version
 ### 1. Clone o repositório
 
 ```bash
-git clone <url-do-repositorio>
+git clone https://github.com/Lawtrel/frame-24.git
 cd frame-24
 ```
 
@@ -342,6 +355,11 @@ Arquitetura multi-tenant com separação lógica de dados por empresa:
 - Isolamento de dados entre tenants.
 
 ## Troubleshooting
+
+### Checkout no Windows
+
+Há arquivos versionados com sufixo `:Zone.Identifier` dentro de `mlops_project-main`, que podem impedir o checkout em sistemas de arquivos Windows. A limpeza desses metadados é uma pendência de portabilidade; enquanto ela não for concluída, um checkout em sistema de arquivos Linux evita essa restrição de nomes.
+
 
 ### Porta em uso
 
